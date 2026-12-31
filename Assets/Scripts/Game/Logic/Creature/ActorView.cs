@@ -17,6 +17,9 @@ namespace NewCq
         float stride;
         bool drawn;
         readonly bool distanceDriven;
+        // Huolong attack socket height relative to the foot anchor.
+        public Vector2 AttackPoint => Position - Vector2.up * attackHeight;
+        readonly float attackHeight;
         public Vector2 Position { get; private set; }
         public bool Showing => !disposed && anchor && anchor.gameObject.activeSelf;
 
@@ -85,6 +88,7 @@ namespace NewCq
             bool mob = kind == Kind.Monster || kind == Kind.Summon;
             appearance.Init(mob, female);
             var manager = factory.Huds;
+            attackHeight = mob ? 16 : 35;
             hud = mob ? manager.Monster(anchor) : manager.Player(anchor, kind == Kind.Hero);
             anchor.gameObject.SetActive(true);
         }

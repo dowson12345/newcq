@@ -109,7 +109,7 @@ namespace NewCq
             current = null;
             player?.Dispose();
             Others?.Dispose();
-            Effects?.Skills.Clear();
+            Effects?.Skills.Dispose();
             Views?.Dispose();
             actors?.Dispose();
             effects?.Dispose();

@@ -25,3 +25,6 @@
 !/Tools/BakeSkillFrames.py
 /Assets/ResourcesAB/
 /Assets/ResourcesAB.meta
+
+!/Assets/Resources/
+!/Assets/Resources/MageAdditive.shader*

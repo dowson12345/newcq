@@ -13,13 +13,20 @@ namespace NewCq
             public RawImage Image;
             public Track Clip;
             public Vector2 From, To;
-            public float Start, Duration;
+            public float Start, Duration, Speed;
             public ActorView Owner;
             public bool Shield;
             public bool Ground;
         }
 
         readonly RectTransform layer;
+        readonly Material additive = new Material(Resources.Load<Shader>("MageAdditive"));
+
+        public void Dispose()
+        {
+            Clear();
+            Object.Destroy(additive);
+        }
         [System.Serializable] sealed class Index { public Track[] rows; }
         [System.Serializable] sealed class Track
         {
@@ -62,7 +69,12 @@ namespace NewCq
             string face = Directions[direction & 7];
             // The table maps Dragon Shadow to 1009 and Lion's Roar to the 1011 effect family.
             uint resource = id == 1011 ? 1009u : id == 1012 ? 1011u : id;
-            if (resource < 1010 || id == 2010)
+            if (id >= 2000 && id < 3000)
+            {
+                Mage(id, caster, destination, face, flightTime);
+                return;
+            }
+            if (resource < 1010)
             {
                 Play(Clip(resource, "start_" + face), source, owner: caster);
                 return;
@@ -85,22 +97,66 @@ namespace NewCq
                 }
                 return;
             }
-            bool plain = id == 2004 || id == 3007;
+            bool plain = id == 3007;
             Play(Clip(id, plain ? "start" : "start_Top"), source, owner: caster);
             switch (id)
             {
-                case 1010: case 2004: case 2005: case 2011: case 3006:
+                case 1010: case 3006:
                 case 3010: case 3011: case 3012: case 3013: return;
-                case 2007:
-                    GroundFire(target, flightTime);
-                    return;
-                // Area magic stays at the selected map point, even if the victim moves.
-                case 2002: case 2017: case 3017:
-                    if (id == 3017) target.y += 20;
+                case 3017:
+                    target.y += 20;
                     Play(Clip(id, "bomb_Top"), target, flightTime);
                     return;
             }
             Play(Clip(id, plain ? "bomb" : "bomb_Top"), target, flightTime, owner: destination ?? caster);
+        }
+
+        // AnimationPrefab: referMode selects the socket, not the clip name.
+        // These one-shots snapshot their position; only the buff follows its owner.
+        void Mage(uint id, ActorView caster, ActorView victim, string face, float delay)
+        {
+            Vector2 source = caster.AttackPoint;
+            Vector2 target = (victim ?? caster).AttackPoint;
+            switch (id)
+            {
+                case 2002:
+                    Play(Clip(id, "bomb_Top"), (victim ?? caster).Position - Vector2.up * 35, speed: 2.1f);
+                    Play(Clip(id, "start_Top"), target, .2f, speed: 2.1f);
+                    break;
+                case 2004:
+                    // Buff/2004 defaults to the loop. OfflineEncounter supplies its lifetime.
+                    if (!active.Exists(e => e.Shield && e.Owner == caster && e.Clip.name == "2004/bomb"))
+                        SetShield(caster, id, float.PositiveInfinity);
+                    break;
+                case 2005:
+                    Play(Clip(id, "start_Top"), source, speed: 2.8f);
+                    break;
+                case 2007:
+                    Play(Clip(id, "start_Top"), source, speed: 2.1f);
+                    GroundFire((victim ?? caster).Position, delay > 0 ? delay : (Catalog.Find("magic", id, 1)?.delayMs ?? 0) * .001f);
+                    break;
+                case 2010:
+                    Play(Clip(id, "start_" + face), source - Vector2.up * 25, speed: 1.85f);
+                    break;
+                case 2011:
+                    Play(Clip(id, "start_Top"), source, speed: 2.1f);
+                    break;
+                case 2012:
+                    Play(Clip(id, "start_Top"), source, speed: 1.95f, glow: true);
+                    Play(Clip(id, "bomb_Top"), target + new Vector2(-5, 48), speed: 1.95f, glow: true);
+                    break;
+                case 2013:
+                    Play(Clip(id, "start_Top"), source, speed: 2.1f);
+                    Play(Clip(id, "bomb_Top"), target, speed: 2.1f);
+                    break;
+                case 2016:
+                    Play(Clip(id, "bomb_Top"), target);
+                    break;
+                case 2017:
+                    Play(Clip(id, "start_Top"), source, speed: 3.5f, glow: true);
+                    Play(Clip(id, "bomb_Top"), target - Vector2.up * 25, speed: 3.5f, glow: true);
+                    break;
+            }
         }
 
         void GroundFire(Vector2 center, float delay)
@@ -119,7 +175,7 @@ namespace NewCq
                         e.Duration = Time.time - e.Start + delay + 5;
                         return;
                     }
-                Play(clip, point, delay, 5, ground: true);
+                Play(clip, point, delay, 5, ground: true, glow: true);
             }
         }
 
@@ -151,7 +207,8 @@ namespace NewCq
         }
 
         void Play(Track clip, Vector2 from, float delay = 0, float duration = 0,
-            Vector2? to = null, ActorView owner = null, bool ground = false, bool shield = false)
+            Vector2? to = null, ActorView owner = null, bool ground = false, bool shield = false,
+            float speed = 1, bool glow = false)
         {
             if (clip == null || clip.length <= 0) return;
             var e = pool.Count == 0 ? Create() : pool.Pop();
@@ -159,7 +216,9 @@ namespace NewCq
             e.From = from;
             e.To = to ?? from;
             e.Start = Time.time + delay;
-            e.Duration = duration > 0 ? duration : clip.length;
+            e.Speed = speed;
+            e.Duration = duration > 0 ? duration : clip.length / speed;
+            e.Image.material = glow ? additive : null;
             e.Owner = owner;
             e.Ground = ground;
             e.Shield = shield;
@@ -171,7 +230,7 @@ namespace NewCq
 
         void Draw(Effect e, float age)
         {
-            float t = Mathf.Repeat(age, e.Clip.length);
+            float t = Mathf.Repeat(age * e.Speed, e.Clip.length);
             var frames = e.Clip.frames;
             int i = 0;
             while (i + 1 < frames.Length && frames[i + 1].time <= t) ++i;

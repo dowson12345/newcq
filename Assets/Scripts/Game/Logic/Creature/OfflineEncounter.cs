@@ -181,6 +181,7 @@ namespace NewCq
 
             public void Cast(uint id)
             {
+                if (id == 2004) return; // The buff owns the only shield animation.
                 var row = skills.Row(castingSlot);
                 bool aimed = skills.NeedsTarget(castingSlot) && target != null;
                 effects.Skills.OnSkill(id, player.view, aimed ? target.View : null, row.delayMs * .001f, move.Direction);
