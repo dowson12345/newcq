@@ -1,0 +1,27 @@
+# Ignore everything except project scripts and this file.
+*
+!/.gitignore
+!/Assets/
+!/Assets/Scripts/
+!/Assets/Scripts/**/
+!/Assets/Scripts/**/*.cs
+!/Assets/Scripts/**/*.py
+!/Assets/Scripts/**/*.ps1
+!/Protocol/
+!/Protocol/**/
+!/Protocol/**/*.py
+!/Protocol/**/*.ps1
+!/Tests/
+!/Tests/**/
+!/Tests/**/*.cs
+!/Tests/**/*.ps1
+!/Tests/**/*.py
+
+
+!/Assets/AssetBundleCollectorSetting.asset*
+!/Tools/
+!/Tools/export_actor_parts.py
+!/Tools/
+!/Tools/BakeSkillFrames.py
+/Assets/ResourcesAB/
+/Assets/ResourcesAB.meta

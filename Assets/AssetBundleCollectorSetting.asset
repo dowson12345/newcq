@@ -1,0 +1,137 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 185f6993d5150494d98da50e26cb1c25, type: 3}
+  m_Name: AssetBundleCollectorSetting
+  m_EditorClassIdentifier:
+  ShowPackageView: 1
+  ShowEditorAlias: 0
+  UniqueBundleName: 0
+  Packages:
+  - PackageName: DefaultPackage
+    PackageDesc:
+    EnableAddressable: 0
+    LocationToLower: 0
+    IncludeAssetGUID: 1
+    AutoCollectShaders: 1
+    IgnoreRuleName: NormalIgnoreRule
+    Groups:
+    - GroupName: UI
+      GroupDesc:
+      AssetTags:
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/ResourcesAB/Prefabs/Camera.prefab
+        CollectorGUID: 1c21f6122f1cd6e43893216269721531
+        CollectorType: 0
+        AddressRuleName: AddressDisable
+        PackRuleName: PackSeparately
+        FilterRuleName: CollectPrefab
+        AssetTags:
+        UserData:
+      - CollectPath: Assets/ResourcesAB/Prefabs/UIRoot.prefab
+        CollectorGUID: 70d4406bb31006142ab8e2a8bc732358
+        CollectorType: 0
+        AddressRuleName: AddressDisable
+        PackRuleName: PackSeparately
+        FilterRuleName: CollectPrefab
+        AssetTags:
+        UserData:
+      - CollectPath: Assets/ResourcesAB/Prefabs/DialogRoot.prefab
+        CollectorGUID: f1e3b7c18a0a16244899585580f4e897
+        CollectorType: 0
+        AddressRuleName: AddressDisable
+        PackRuleName: PackSeparately
+        FilterRuleName: CollectPrefab
+        AssetTags:
+        UserData:
+      - CollectPath: Assets/ResourcesAB/Prefabs/UI
+        CollectorGUID: 30c10e252ae35264f97bdc5527a1926b
+        CollectorType: 0
+        AddressRuleName: AddressDisable
+        PackRuleName: PackSeparately
+        FilterRuleName: CollectPrefab
+        AssetTags:
+        UserData:
+    - GroupName: HotUpdate
+      GroupDesc:
+      AssetTags:
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/ResourcesAB/Code
+        CollectorGUID: ecbcaa54c6fbdca4eabbea4f1d50a35e
+        CollectorType: 0
+        AddressRuleName: AddressDisable
+        PackRuleName: PackSeparately
+        FilterRuleName: CollectAll
+        AssetTags:
+        UserData:
+      - CollectPath: Assets/ResourcesAB/AOTAssembly
+        CollectorGUID: 879132bdce97aec49965e08f0e7d0b93
+        CollectorType: 0
+        AddressRuleName: AddressDisable
+        PackRuleName: PackSeparately
+        FilterRuleName: CollectAll
+        AssetTags:
+        UserData:
+    - GroupName: NewCq
+      GroupDesc:
+      AssetTags:
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/ResourcesAB/Sprite/ui_mian/mian-0.png
+        CollectorGUID: 8db1fb356dcd0be408cf74c3ad4f0c46
+        CollectorType: 0
+        AddressRuleName: AddressDisable
+        PackRuleName: PackDirectory
+        FilterRuleName: CollectAll
+        AssetTags:
+        UserData:
+      - CollectPath: Assets/ResourcesAB/NewCqUI
+        CollectorGUID: 2df93f6cc5a3ccd48ad1664602238bc9
+        CollectorType: 0
+        AddressRuleName: AddressDisable
+        PackRuleName: PackDirectory
+        FilterRuleName: CollectAll
+        AssetTags:
+        UserData:
+      - CollectPath: Assets/ResourcesAB/NewCqData
+        CollectorGUID: 28ea48d36c79e1144964c886228a1f08
+        CollectorType: 0
+        AddressRuleName: AddressDisable
+        PackRuleName: PackDirectory
+        FilterRuleName: CollectAll
+        AssetTags:
+        UserData:
+      - CollectPath: Assets/Arts/Actor/Magic
+        CollectorGUID: a37473e3d3752644aa422af16c049a2b
+        CollectorType: 0
+        AddressRuleName: AddressDisable
+        PackRuleName: PackDirectory
+        FilterRuleName: CollectSprite
+        AssetTags:
+        UserData:
+      - CollectPath: Assets/ResourcesAB/NewCqWorld
+        CollectorGUID: e4c00315c2c1241438c1e5212af6e92f
+        CollectorType: 0
+        AddressRuleName: AddressDisable
+        PackRuleName: PackSeparately
+        FilterRuleName: CollectAll
+        AssetTags:
+        UserData:
+      - CollectPath: Assets/ResourcesAB/UIShaders
+        CollectorGUID: 0f4587ab60731294d856fec7c5c42719
+        CollectorType: 0
+        AddressRuleName: AddressDisable
+        PackRuleName: PackDirectory
+        FilterRuleName: CollectAll
+        AssetTags:
+        UserData:
