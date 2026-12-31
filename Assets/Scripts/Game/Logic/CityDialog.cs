@@ -59,7 +59,7 @@ namespace NewCq
         {
             if(player.Equipment!=null) level.LabelText=player.Equipment.Level.ToString();
             miniMap.Refresh();
-            skills.Refresh(player.Skills, player.SkillTime);
+            skills.Refresh(player.Skills);
         }
 
         void Unbind()

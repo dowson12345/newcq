@@ -1,76 +1,168 @@
 using System;
-using System.Linq;
+using System.Collections.Generic;
 
 namespace NewCq
 {
-    // magicbuff 表的状态类型，不依赖具体技能编号。
-    internal enum BuffKind { Stun = 6, Enhance = 7, MagicShield = 12, HolyWord = 13, Hide = 14, Pierce = 15, Push = 17, Poison = 18, Heal = 28, Shield = 36 }
-
     internal sealed class OfflineSkills : SkillBar
     {
-        readonly Catalog.Row[] rows;
+        readonly PlayerStats stats;
         // Huolong GameConst.m_InitialAttackSpeed / m_InitialMagicSpeed，单位毫秒。
         readonly int defaultInterval;
         readonly int swordBonus;
-        int attack, defense;
+
         public float FocusUntil { get; set; }
-        // 普攻自带基础攻击；纯倍率技能也需要裸装基础值。
-        int Power(float now) => (attack + Row(0).maxDamage + swordBonus) * (now < FocusUntil ? 2 : 1);
         public int MaxTargets { get; private set; }
         public float NextAttack { get; private set; }
-        public override Catalog.Row Row(int slot) => rows[slot];
-        public int Range(int slot) => Row(slot).range;
-        public override bool NeedsTarget(int slot) => Row(slot) != null && base.NeedsTarget(slot);
-        public OfflineSkills(uint job)
+
+        public OfflineSkills(uint job, PlayerStats stats, Func<double> clock = null)
+            : base(clock, GameTime)
         {
-            defaultInterval = job == 1 ? 600 : 850;
-            rows = new Catalog.Row[ids.Length];
-            // 老表中职业为零的技能按职业编号段归类；各段首行为普攻。
-            var learned = Catalog.All("magic").Where(r => r.level == 1 &&
-                (r.job == 0 ? r.id / 1000 : r.job) == job).OrderBy(r => r.id);
-            int slot = 0;
-            foreach (var row in learned)
+            defaultInterval = 850;
+            if (job == 1)
             {
-                if (slot == ids.Length) break;
-                if (row.id == 1006) swordBonus = row.level;
-                ids[slot] = (uint)row.id;
-                rows[slot++] = row;
+                defaultInterval = 600;
+            }
+            this.stats = stats;
+            // 老表中职业为零的技能按职业编号段归类；各段首行为普攻。
+            List<SkillConfig> learned = new List<SkillConfig>();
+            IEnumerable<SkillConfig> skills = SkillConfig.All();
+            foreach (SkillConfig row in skills)
+            {
+                int skillJob = row.job;
+                if (skillJob == 0)
+                {
+                    skillJob = row.id / 1000;
+                }
+                if (row.level == 1 && skillJob == job)
+                {
+                    learned.Add(row);
+                }
+            }
+            learned.Sort(CompareIds);
+            if (learned.Count == 0)
+            {
+                throw new InvalidOperationException("Missing magic for job " + job);
+            }
+            int count = Math.Min(Capacity, learned.Count);
+            for (int slot = 0; slot < count; slot++)
+            {
+                SkillConfig row = learned[slot];
+                if (row.swordBonus)
+                {
+                    swordBonus = row.level;
+                }
+                slots[slot] = new SkillSlot((uint)row.id, row);
                 MaxTargets = Math.Max(MaxTargets, row.targets);
             }
-            if (slot == 0) throw new InvalidOperationException("Missing magic for job " + job);
         }
 
-        public void SetEquipment(int attack, int defense)
+        static double GameTime()
         {
-            this.attack = Math.Max(0, attack);
-            this.defense = Math.Max(0, defense);
+            return UnityEngine.Time.time;
         }
 
-        protected override int Cost(int slot) => Row(slot).mana;
-
-        public bool Commit(int slot, float now, ref int mp)
+        static int CompareIds(SkillConfig left, SkillConfig right)
         {
-            var row = Row(slot);
-            mp -= Cost(slot);
-            NextAttack = now + Math.Max(row.intervalMs > 0 ? row.intervalMs : defaultInterval, row.delayMs) * .001f;
-            ready[slot] = now + row.cdMs * .001f;
-            return row.buffType == (int)BuffKind.HolyWord || row.success >= SkillDamage.RateUnit ||
-                RollSuccess(row.success);
+            return left.id.CompareTo(right.id);
         }
 
-        static bool RollSuccess(int rate) => UnityEngine.Random.Range(0, SkillDamage.RateUnit) < rate;
-
-        public SkillDamage Hit(int slot, int distance, Catalog.Row monster)
+        // 普攻自带基础攻击；纯倍率技能也需要裸装基础值。
+        int Power(float now)
         {
-            var row = Row(slot);
+            SkillConfig basic = Row(0);
+            int power = stats.Attack + basic.maxDamage + swordBonus;
+            if (now < FocusUntil)
+            {
+                power *= 2;
+            }
+            return power;
+        }
+
+        public int Range(int slot)
+        {
+            SkillConfig row = Row(slot);
+            return row.range;
+        }
+
+        public override bool NeedsTarget(int slot)
+        {
+            if (Row(slot) == null)
+            {
+                return false;
+            }
+            return base.NeedsTarget(slot);
+        }
+
+        protected override bool CanAfford(int slot)
+        {
+            SkillConfig row = Row(slot);
+            return stats.Mp >= row.mana;
+        }
+
+        public bool Commit(int slot)
+        {
+            if (Check(slot) != null)
+            {
+                return false;
+            }
+            SkillConfig row = Row(slot);
+            if (!stats.SpendMana(row.mana))
+            {
+                return false;
+            }
+            float now = (float)Now;
+            int interval = row.intervalMs;
+            if (interval <= 0)
+            {
+                interval = defaultInterval;
+            }
+            interval = Math.Max(interval, row.delayMs);
+            NextAttack = now + interval * .001f;
+            slots[slot].ReadyAt = now + row.cdMs * .001f;
+            if (row.buffType == (int)BuffKind.HolyWord || row.success >= SkillDamage.RateUnit)
+            {
+                return true;
+            }
+            return RollSuccess(row.success);
+        }
+
+        static bool RollSuccess(int rate)
+        {
+            int roll = UnityEngine.Random.Range(0, SkillDamage.RateUnit);
+            return roll < rate;
+        }
+
+        public SkillDamage Hit(int slot, int distance, MonsterConfig monster)
+        {
+            SkillConfig row = Row(slot);
+            SkillConfig basic = Row(0);
             bool pierce = row.buffType == (int)BuffKind.Pierce;
-            if (pierce && distance == 1) row = Row(0);
-            int power = Power(UnityEngine.Time.time);
-            if (row == Row(0)) power -= Row(0).maxDamage;
-            return SkillDamage.Resolve(row, power, pierce && distance > 1 ? 0 : monster.defense);
+            if (pierce && distance == 1)
+            {
+                row = basic;
+            }
+            int power = Power((float)Now);
+            if (row == basic)
+            {
+                power -= basic.maxDamage;
+            }
+            int defense = 0;
+            if (!pierce || distance <= 1)
+            {
+                defense = monster.defense;
+            }
+            return SkillDamage.Resolve(row, power, defense);
         }
 
-        public SkillDamage Periodic(Catalog.Row row) => SkillDamage.Periodic(row, Power(UnityEngine.Time.time));
-        public SkillDamage Receive(Catalog.Row mob, Catalog.Row shield, int armor) => SkillDamage.MonsterAttack(mob, defense + armor, shield);
+        public SkillDamage Periodic(SkillConfig row)
+        {
+            int power = Power((float)Now);
+            return SkillDamage.Periodic(row, power);
+        }
+
+        public SkillDamage Receive(MonsterConfig mob, SkillConfig shield, int armor)
+        {
+            return SkillDamage.MonsterAttack(mob, stats.Defense + armor, shield);
+        }
     }
 }

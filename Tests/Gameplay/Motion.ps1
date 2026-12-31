@@ -8,7 +8,7 @@ try {
     $m="$u\MonoBleedingEdge\bin\mono.exe"
     $env:MONO_PATH="$gf;${u}\Managed\UnityEngine;${u}\MonoBleedingEdge\lib\mono\4.5\Facades"
     $states = (Get-ChildItem Assets/Scripts/Game/Logic/Creature/MotionStates/Player -Filter *.cs).FullName
-    & $m "$u\MonoBleedingEdge\lib\mono\4.5\mcs.exe" -langversion:latest "-r:$gf/GF.Runtime.dll" "-r:$u\MonoBleedingEdge\lib\mono\4.5\Facades\netstandard.dll" "-out:$exe" Assets/Scripts/Game/Logic/Creature/PlayerMotion.cs $states Tests/Gameplay/CheckMotion.cs
+    & $m "$u\MonoBleedingEdge\lib\mono\4.5\mcs.exe" -langversion:latest "-r:$gf/GF.Runtime.dll" "-r:$u\MonoBleedingEdge\lib\mono\4.5\Facades\netstandard.dll" "-out:$exe" Assets/Scripts/Game/Logic/Creature/IPlayerActions.cs Assets/Scripts/Game/Logic/Creature/PlayerMotion.cs $states Tests/Gameplay/CheckMotion.cs
     if ($LASTEXITCODE) {throw 'Run Tests/Compile.ps1 before motion tests'}
     & $m $exe
     if ($LASTEXITCODE) {throw 'Motion tests failed'}

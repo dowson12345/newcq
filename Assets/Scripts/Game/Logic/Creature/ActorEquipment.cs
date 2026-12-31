@@ -3,90 +3,163 @@ using NewCq.Gameplay;
 
 namespace NewCq
 {
-    // Huolong emEquipPosition. The current wire protocol reserves zero for bag items.
-    internal enum EquipPart : uint { Clothes = 2, Weapon = 3 }
-
     internal sealed class ActorEquipment
     {
         readonly Entry.Role role;
         readonly Entry.EntrySession session;
         readonly ActorView view;
-        readonly OfflineSkills skills;
+        readonly PlayerStats stats;
         readonly Dictionary<uint, ItemState> equipped = new Dictionary<uint, ItemState>();
         readonly List<ItemState> items = new List<ItemState>();
-        public IReadOnlyList<ItemState> Items => items;
-        public uint Level => role.Level;
-        public bool Online => session != null;
 
-        public ActorEquipment(Entry.Role role, Entry.EntrySession session, ActorView view, SkillBar skills)
+        public IReadOnlyList<ItemState> Items
+        {
+            get
+            {
+                return items;
+            }
+        }
+
+        public uint Level
+        {
+            get
+            {
+                return role.Level;
+            }
+        }
+
+        public bool Online
+        {
+            get
+            {
+                return session != null;
+            }
+        }
+
+        public ActorEquipment(Entry.Role role, Entry.EntrySession session, ActorView view, PlayerStats stats)
         {
             this.role = role;
             this.session = session;
             this.view = view;
-            this.skills = skills as OfflineSkills;
+            this.stats = stats;
         }
 
-        public bool CanWear(Catalog.Row row) => row.slot > 0 && row.required <= Level &&
-            (row.sex == 0 || row.sex == role.Sex) && (row.job == 0 || row.job == role.Job);
+        public bool CanWear(EquipmentConfig row)
+        {
+            return row.slot > 0 && row.required <= Level &&
+                (row.sex == 0 || row.sex == role.Sex) && (row.job == 0 || row.job == role.Job);
+        }
 
         public void Load(LocalHero hero)
         {
             if (!hero.InventoryInitialized)
             {
-                // Single-player has no inventory snapshot. Seed only level-one clothing and weapons once.
                 if (hero.Items.Count == 0)
                 {
-                    foreach (var row in Catalog.All("item_base"))
-                    {
-                        var part = (EquipPart)row.slot;
-                        if ((part != EquipPart.Clothes && part != EquipPart.Weapon) || row.required != 1 || !CanWear(row)) continue;
-                        hero.Items.Add(new ItemState { Id = (ulong)hero.Items.Count + 1, TemplateId = (uint)row.id,
-                            Count = 1, Durability = (uint)row.durability });
-                    }
+                    SeedEquipment(hero);
                 }
                 hero.InventoryInitialized = true;
             }
             Bind(hero.Items);
         }
 
-        public void Sync() => Bind(Business.Inventory.Rows.Values);
+        void SeedEquipment(LocalHero hero)
+        {
+            IEnumerable<EquipmentConfig> equipment = EquipmentConfig.All();
+            foreach (EquipmentConfig row in equipment)
+            {
+                EquipPart part = (EquipPart)row.slot;
+                if (part != EquipPart.Clothes && part != EquipPart.Weapon)
+                {
+                    continue;
+                }
+                if (row.required != 1 || !CanWear(row))
+                {
+                    continue;
+                }
+                ItemState item = new ItemState();
+                item.Id = (ulong)hero.Items.Count + 1;
+                item.TemplateId = (uint)row.id;
+                item.Count = 1;
+                item.Durability = (uint)row.durability;
+                hero.Items.Add(item);
+            }
+        }
+
+        public void Sync()
+        {
+            Bind(Business.Inventory.Rows.Values);
+        }
+
+        static int CompareItems(ItemState left, ItemState right)
+        {
+            return left.Id.CompareTo(right.Id);
+        }
 
         void Bind(IEnumerable<ItemState> inventory)
         {
             items.Clear();
-            var previousSlots = new List<uint>(equipped.Keys);
+            List<uint> previousSlots = new List<uint>(equipped.Keys);
             equipped.Clear();
-            foreach (var item in inventory)
+            foreach (ItemState item in inventory)
             {
-                var row = Catalog.Find("item_base", item.TemplateId);
-                if (row == null || row.slot <= 0) continue;
+                EquipmentConfig row = EquipmentConfig.Find(item.TemplateId);
+                if (row == null || row.slot <= 0)
+                {
+                    continue;
+                }
                 items.Add(item);
-                if (item.EquipSlot != 0) equipped[item.EquipSlot] = item;
+                if (item.EquipSlot != 0)
+                {
+                    equipped[item.EquipSlot] = item;
+                }
             }
-            items.Sort((a,b) => a.Id.CompareTo(b.Id));
-            foreach (var slot in previousSlots)
-                if (!equipped.ContainsKey(slot)) view.RemoveEquipment((EquipPart)slot);
+            items.Sort(CompareItems);
+            foreach (uint slot in previousSlots)
+            {
+                if (!equipped.ContainsKey(slot))
+                {
+                    view.RemoveEquipment((EquipPart)slot);
+                }
+            }
             ApplySlot((uint)EquipPart.Clothes);
-            foreach (var slot in equipped.Keys)
-                if (slot != (uint)EquipPart.Clothes) ApplySlot(slot);
+            foreach (uint slot in equipped.Keys)
+            {
+                if (slot != (uint)EquipPart.Clothes)
+                {
+                    ApplySlot(slot);
+                }
+            }
             UpdateStats();
         }
 
         public bool Toggle(ItemState item)
         {
-            if (!items.Contains(item)) return false;
-            var row = Catalog.Find("item_base", item.TemplateId);
+            if (!items.Contains(item))
+            {
+                return false;
+            }
+            EquipmentConfig row = EquipmentConfig.Find(item.TemplateId);
             bool remove = item.EquipSlot != 0;
-            if (!remove && !CanWear(row)) return false;
+            if (!remove && !CanWear(row))
+            {
+                return false;
+            }
             uint slot = remove ? item.EquipSlot : (uint)row.slot;
             if (Online)
             {
-                if (remove) session.Command(seq => new UnequipReq { Seq = seq, Slot = slot });
-                else session.Command(seq => new EquipReq { Seq = seq, Slot = slot, ItemId = item.Id });
+                SendChange(item, slot, remove);
                 return true;
             }
-            if (equipped.TryGetValue(slot, out var old)) old.EquipSlot = 0;
-            if (remove) equipped.Remove(slot);
+            ItemState old;
+            if (equipped.TryGetValue(slot, out old))
+            {
+                old.EquipSlot = 0;
+            }
+            if (remove)
+            {
+                equipped.Remove(slot);
+            }
             else
             {
                 equipped[slot] = item;
@@ -97,24 +170,64 @@ namespace NewCq
             return true;
         }
 
+        void SendChange(ItemState item, uint slot, bool remove)
+        {
+            UnequipReq BuildUnequip(uint sequence)
+            {
+                UnequipReq request = new UnequipReq();
+                request.Seq = sequence;
+                request.Slot = slot;
+                return request;
+            }
+
+            EquipReq BuildEquip(uint sequence)
+            {
+                EquipReq request = new EquipReq();
+                request.Seq = sequence;
+                request.Slot = slot;
+                request.ItemId = item.Id;
+                return request;
+            }
+
+            if (remove)
+            {
+                session.Command<UnequipReq>(BuildUnequip);
+            }
+            else
+            {
+                session.Command<EquipReq>(BuildEquip);
+            }
+        }
+
         void ApplySlot(uint slot)
         {
-            if (equipped.TryGetValue(slot, out var item))
-                view.SetEquipment((EquipPart)slot, Catalog.Find("item_base", item.TemplateId).appearance);
-            else view.RemoveEquipment((EquipPart)slot);
+            ItemState item;
+            if (equipped.TryGetValue(slot, out item))
+            {
+                EquipmentConfig row = EquipmentConfig.Find(item.TemplateId);
+                view.SetEquipment((EquipPart)slot, row.appearance);
+            }
+            else
+            {
+                view.RemoveEquipment((EquipPart)slot);
+            }
         }
 
         void UpdateStats()
         {
-            if (skills == null) return;
-            int attack = 0, defense = 0;
-            foreach (var item in equipped.Values)
+            if (Online)
             {
-                var row = Catalog.Find("item_base", item.TemplateId);
+                return;
+            }
+            int attack = 0;
+            int defense = 0;
+            foreach (ItemState item in equipped.Values)
+            {
+                EquipmentConfig row = EquipmentConfig.Find(item.TemplateId);
                 attack += row.attack;
                 defense += row.defense;
             }
-            skills.SetEquipment(attack, defense);
+            stats.SetEquipment(attack, defense);
         }
     }
 }

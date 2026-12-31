@@ -33,9 +33,9 @@ public sealed class CameraMgr
     World world;
     PlayerActor target;
 
-    internal void Bind(World world, Vector2 spawn)
+    internal void Bind(Vector2 spawn)
     {
-        this.world = world;
+        world = World.Current;
         target = null;
         Focus(spawn);
     }
@@ -46,9 +46,8 @@ public sealed class CameraMgr
         OnLateUpdate();
     }
 
-    internal void Unbind(MapManager worldMap)
+    internal void Unbind()
     {
-        if (world?.Map != worldMap) return;
         target = null;
         world = null;
     }

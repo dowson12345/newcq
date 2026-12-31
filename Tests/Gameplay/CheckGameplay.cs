@@ -12,6 +12,89 @@ class CheckGameplay
         if (!ok) throw new Exception(label);
         count++;
     }
+    static void CheckSkillArea()
+    {
+        byte[] walk = new byte[25];
+        for (int i = 0; i < walk.Length; i++)
+        {
+            walk[i] = 1;
+        }
+        Grid grid = new Grid(5, 5, walk);
+        SkillArea area = new SkillArea(grid);
+        Catalog.Row row = new Catalog.Row();
+        row.shape = 1;
+        row.range = 2;
+        SkillConfig ray = new SkillConfig(row);
+        bool hit = area.Contains(12, 13, 14, ray);
+        Check(hit, "ray reaches range boundary");
+        hit = area.Contains(12, 13, 11, ray);
+        Check(!hit, "ray excludes rear targets");
+        walk[13] = 0;
+        hit = area.Contains(12, 13, 14, ray);
+        Check(!hit, "ray blocked by wall");
+        row.shape = 8;
+        row.targets = 5;
+        SkillConfig cross = new SkillConfig(row);
+        hit = area.Contains(0, 12, 17, cross);
+        Check(hit, "cross includes adjacent cell");
+        hit = area.Contains(0, 12, 18, cross);
+        Check(!hit, "cross excludes diagonal cell");
+    }
+
+    static void CheckMonsterState()
+    {
+        Catalog.Row source = new Catalog.Row();
+        source.hp = 50;
+        source.intervalMs = 500;
+        MonsterConfig template = new MonsterConfig(source);
+        MonsterStats first = new MonsterStats(template);
+        MonsterStats second = new MonsterStats(template);
+        first.Spawn();
+        second.Summon(0);
+        first.StartAttack(1);
+        Check(first.NextHit == 1.5f && second.NextHit == .2f, "independent monster cooldowns");
+        first.TakeDamage(15, 1);
+        Check(first.Life == 35 && second.Life == 50, "shared config, separate life");
+        Catalog.Row effect = new Catalog.Row();
+        effect.buffMs = 2000;
+        effect.buffIntervalMs = 1000;
+        SkillConfig poison = new SkillConfig(effect);
+        first.Poison(poison, 1);
+        SkillConfig tick = first.TickPoison(1.9f);
+        Check(tick == null, "no early poison tick");
+        tick = first.TickPoison(2);
+        Check(tick == poison, "first poison tick");
+        tick = first.TickPoison(3);
+        Check(tick == poison, "last poison tick inclusive");
+        tick = first.TickPoison(4);
+        Check(tick == null, "poison expires");
+        first.Poison(poison, 5);
+        first.Stun(poison, 5);
+        first.TakeDamage(long.MaxValue, 5);
+        Check(first.Life == 0, "monster lethal damage");
+        first.Spawn();
+        tick = first.TickPoison(6);
+        Check(tick == null && first.Life == 50 && first.Stunned == 0 && first.NextHit == 0, "spawn clears combat state");
+    }
+
+    static void CheckSkillRules()
+    {
+        SkillConfig fire = SkillConfig.Find(2007);
+        SkillConfig drain = SkillConfig.Find(3015);
+        SkillConfig cure = SkillConfig.Find(3016);
+        SkillConfig summon = SkillConfig.Find(3012);
+        SkillConfig alternate = SkillConfig.Find(3013);
+        Check(fire.groundFire && drain.drain && cure.cure, "legacy combat behaviors");
+        Check(summon.summonId == 9960010 && alternate.summonId == 9960005, "summon mapping");
+        Catalog.Row source = new Catalog.Row();
+        source.id = 1010;
+        SkillConfig shield = new SkillConfig(source);
+        Check(shield.shieldHits == 3, "default shield hits");
+        source.buffDurability = 8;
+        SkillConfig upgraded = new SkillConfig(source);
+        Check(upgraded.shieldHits == 8 && shield.shieldHits == 3, "configured durability takes priority");
+    }
+
     static bool Push<T>(T p) where T : class
     {
         using (var pb = new MemoryStream())
@@ -77,21 +160,36 @@ class CheckGameplay
         // Proto3 packed repeated uint64, independent of local serializer.
         Check(Business.Receive("DropPush", new MemoryStream(new byte[]{8,2,34,1,7})) && Business.Drops.Rows.Count==0, "pickup");
         Check(Push(new SkillPush { Revision=1, Full=true, Skills={new SkillState { Id=3, Level=1, ReadyMs=9000000000 }} }) && Business.Skills.Rows[3].ReadyMs==9000000000, "skill");
-        var bar = new OnlineSkills();
+        double clock = 8999999.999;
+        var bar = new OnlineSkills(() => clock);
         bar.Bind(Business.Skills.Rows);
-        Check(bar.Check(1,8999999.999,0)!=null && bar.Check(1,9000000,0)==null, "server cooldown boundary");
+        Check(bar.Check(1)!=null, "server cooldown active");
+        clock = 9000000;
+        Check(bar.Check(1)==null, "server cooldown boundary");
         Check(Push(new SkillPush { Revision=2, Removed={3}, Skills={
             new SkillState { Id=2016, Level=1 }, new SkillState { Id=2000, Level=1 },
             new SkillState { Id=2002, Level=1 } } }), "skill delta");
         bar.Bind(Business.Skills.Rows);
-        Check(bar.Id(1)==2002 && bar.Id(2)==2016 && bar.Check(1,0,0)==null, "sorted non-basic skills");
+        Check(bar.Id(1)==2002 && bar.Id(2)==2016 && bar.Check(1)==null, "sorted non-basic skills");
         Check(Push(new SkillPush { Revision=3, Removed={2002,2016} }), "remove skills");
         bar.Bind(Business.Skills.Rows);
-        Check(bar.Check(0,0,0)==null && bar.Check(1,0,0)!=null && bar.Id(2)==0, "clear slots");
+        Check(bar.Check(0)==null && bar.Check(1)!=null && bar.Id(2)==0, "clear slots");
+        CheckMonsterState();
+        CheckSkillArea();
+        CheckSkillRules();
+        var hero = new PlayerStats(100, 20);
+        Check(hero.TakeDamage(500, false)==99 && hero.Alive, "nonlethal poison");
+        Check(hero.Heal(150)==99 && hero.Hp==100, "heal cap");
+        Check(hero.TakeDamage(long.MaxValue)==100 && !hero.Alive, "lethal damage");
+        hero.Revive();
+        Check(hero.Alive && hero.Mp==20 && !hero.SpendMana(21) && hero.Mp==20, "revive and mana guard");
+        hero.Sync(new VitalState { Hp=12, MaxHp=80, Mp=8, MaxMp=10 });
+        Check(hero.Hp==12 && hero.MaxHp==80 && hero.Mp==8 && hero.MaxMp==10, "sync vitals");
         int[] counts = { 0, 12, 11, 16 };
         for (uint job=1; job<=3; job++)
         {
-            var actor = new OfflineSkills(job);
+            var stats = new PlayerStats(100, 20000);
+            var actor = new OfflineSkills(job, stats, () => 10);
             Check(actor.Id(0)==job*1000, "normal attack");
             for (int i=0; i<SkillBar.Capacity; i++)
             {
@@ -100,14 +198,26 @@ class CheckGameplay
                 if (row==null) continue;
                 Check(actor.Passive(i)==(row.id==1006), "passive " + row.id);
                 if (actor.Passive(i)) continue;
-                int mp = row.mana;
-                Check(actor.Check(i,10,mp)==null && actor.Check(i,10,mp-1)!=null, "cost " + row.id);
-                Check(actor.Commit(i,10,ref mp) && mp==0, "commit " + row.id);
-                Check(Math.Abs(actor.Remaining(i,10)-row.cdMs/1000d)<.0001, "cooldown " + row.id);
+                stats.Revive();
+                Check(stats.SpendMana(stats.MaxMp - row.mana), "setup mana");
+                if (row.mana > 0)
+                {
+                    stats.SpendMana(1);
+                    Check(actor.Check(i)!=null && !actor.Commit(i) && actor.Remaining(i)==0, "insufficient mana " + row.id);
+                    stats.RegenMana(1);
+                }
+                Check(actor.Check(i)==null && actor.Commit(i) && stats.Mp==0, "commit " + row.id);
+                Check(Math.Abs(actor.Remaining(i)-row.cdMs/1000d)<.0001, "cooldown " + row.id);
                 if (row.buffType==28 || row.buffType==18)
                     Check(SkillDamage.Periodic(row,5).Amount>0, "periodic " + row.id);
                 if (row.buffType==36 || row.buffType==12)
-                    Check(actor.Receive(new Catalog.Row { attack=20 },row,0).Amount<20,"shield " + row.id);
+                {
+                    Catalog.Row source = new Catalog.Row();
+                    source.attack = 20;
+                    MonsterConfig monster = new MonsterConfig(source);
+                    SkillDamage blocked = actor.Receive(monster, row, 0);
+                    Check(blocked.Amount < 20, "shield " + row.id);
+                }
                 if (row.id==3017) Check(i==15 && actor.NeedsTarget(i), "last skill");
             }
         }

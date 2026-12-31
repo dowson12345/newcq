@@ -119,7 +119,6 @@ namespace NewCq
 
         public void Dispose()
         {
-            cameraMgr.Unbind(this);
             if (tiles != null) tiles.Dispose();
             portals.Clear();
             portalFrame = -1;

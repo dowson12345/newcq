@@ -3,66 +3,65 @@ using UnityEngine;
 
 namespace NewCq
 {
-    internal sealed class WorldLayer : IDisposable
-    {
-        readonly Canvas canvas;
-        public RectTransform Content { get; }
-        public bool Alive => canvas != null;
-
-        public WorldLayer(string name, string contentName, Vector2 extent, int order, bool persistent)
-        {
-            var root = new GameObject(name, typeof(RectTransform), typeof(Canvas));
-            if (persistent) UnityEngine.Object.DontDestroyOnLoad(root);
-            canvas = root.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceCamera;
-            canvas.worldCamera = Game.Instance.CameraMgr.GameCamera;
-            canvas.sortingOrder = order;
-            Content = new GameObject(contentName, typeof(RectTransform)).GetComponent<RectTransform>();
-            Content.SetParent(root.transform, false);
-            Content.anchorMin = Content.anchorMax = Content.pivot = Vector2.up;
-            Content.sizeDelta = extent;
-        }
-
-        public void ApplyViewport(Vector2 origin, float scale)
-        {
-            if (canvas.scaleFactor != scale) canvas.scaleFactor = scale;
-            Content.anchoredPosition = new Vector2(-origin.x, origin.y);
-        }
-
-        public void Dispose()
-        {
-            if (canvas != null) UnityEngine.Object.Destroy(canvas.gameObject);
-        }
-    }
-
     public sealed class World
     {
         static World current;
+
+        internal static World Current
+        {
+            get
+            {
+                if (current == null)
+                {
+                    throw new InvalidOperationException("No active world.");
+                }
+                return current;
+            }
+        }
+
         internal MapManager Map { get; } = new MapManager();
-        internal ActorView.Factory Views { get; private set; }
+        internal HudManager Huds { get; private set; }
+        internal ActorAppearancePool Appearances { get; private set; }
         internal NetworkPlayerManager Others { get; private set; }
         internal WorldEffects Effects { get; private set; }
-        WorldLayer actors, effects;
+        WorldLayer actors;
+        WorldLayer effects;
         PlayerActor player;
         Action back;
 
         public static void Open(Entry.Role role, Entry.EnterMapRsp entry, Action back, Entry.EntrySession session = null)
         {
-            current?.Close();
-            var world = current = new World { back = back };
+            if (current != null)
+            {
+                current.Close();
+            }
+            World world = new World();
+            world.back = back;
+            current = world;
             try
             {
-                var spawn = world.Map.Open(entry);
+                Vector2 spawn = world.Map.Open(entry);
                 world.actors = new WorldLayer("Actors", "Content", world.Map.Extent, -98, true);
                 world.effects = new WorldLayer("WorldEffects", "Content", world.Map.Extent, -99, true);
-                Game.Instance.CameraMgr.Bind(world, spawn);
-                world.Views = new ActorView.Factory(world.actors.Content);
+                Game.Instance.CameraMgr.Bind(spawn);
+                world.Huds = new HudManager(world.actors.Content);
+                world.Appearances = new ActorAppearancePool(world.actors.Content);
                 world.Effects = new WorldEffects(world.effects.Content);
-                if (session != null) world.Others = new NetworkPlayerManager(world, entry);
-                world.player = new PlayerActor(world, entry, role, session);
-                world.player.Start(session == null ? Client.Current?.save : null);
+                LocalSave save = null;
+                if (session != null)
+                {
+                    world.Others = new NetworkPlayerManager(entry);
+                }
+                else if (Client.Current != null)
+                {
+                    save = Client.Current.save;
+                }
+                world.player = new PlayerActor(entry, role, session);
+                world.player.Start(save);
                 Game.Instance.CameraMgr.SetTarget(world.player);
-                UIMgr.Instance.ShowDialog(UIRegister.DialogMainCity, new UIShowInfo { customData = role });
+                UIShowInfo info = new UIShowInfo();
+                info.customData = role;
+                UIMgr.Instance.ShowDialog(UIRegister.DialogMainCity, info);
             }
             catch
             {
@@ -71,8 +70,25 @@ namespace NewCq
             }
         }
 
-        internal static PlayerActor Player => current?.player;
-        internal static void Update() => current?.Frame();
+        internal static PlayerActor Player
+        {
+            get
+            {
+                if (current == null)
+                {
+                    return null;
+                }
+                return current.player;
+            }
+        }
+
+        internal static void Update()
+        {
+            if (current != null)
+            {
+                current.Frame();
+            }
+        }
 
         internal void ApplyViewport(Vector2 origin, float scale, RectInt visible)
         {
@@ -83,36 +99,82 @@ namespace NewCq
 
         void Frame()
         {
-            if (!Map.Alive) { Close(); return; }
+            if (!Map.Alive)
+            {
+                Close();
+                return;
+            }
             if (Input.GetKeyDown(KeyCode.Escape))
             {
-                if (UIMgr.Instance.IsVisible(UIRegister.DialogPackage)) UIMgr.Instance.HideDialog(UIRegister.DialogPackage);
-                else Exit();
+                if (UIMgr.Instance.IsVisible(UIRegister.DialogPackage))
+                {
+                    UIMgr.Instance.HideDialog(UIRegister.DialogPackage);
+                }
+                else
+                {
+                    Exit();
+                }
                 return;
             }
             player.Tick(JoystickInputBridge.Direction);
-            Others?.Tick();
+            if (Others != null)
+            {
+                Others.Tick();
+            }
             Map.Tick();
             Effects.Tick();
         }
 
         public static void Exit()
         {
-            var old = current;
-            if (old == null) return;
+            World old = current;
+            if (old == null)
+            {
+                return;
+            }
             old.Close();
-            old.back?.Invoke();
+            if (old.back != null)
+            {
+                old.back.Invoke();
+            }
         }
 
         void Close()
         {
+            if (current != this)
+            {
+                return;
+            }
+            Game.Instance.CameraMgr.Unbind();
             current = null;
-            player?.Dispose();
-            Others?.Dispose();
-            Effects?.Skills.Dispose();
-            Views?.Dispose();
-            actors?.Dispose();
-            effects?.Dispose();
+            if (player != null)
+            {
+                player.Dispose();
+            }
+            if (Others != null)
+            {
+                Others.Dispose();
+            }
+            if (Effects != null)
+            {
+                Effects.Skills.Dispose();
+            }
+            if (Huds != null)
+            {
+                Huds.Dispose();
+            }
+            if (Appearances != null)
+            {
+                Appearances.Dispose();
+            }
+            if (actors != null)
+            {
+                actors.Dispose();
+            }
+            if (effects != null)
+            {
+                effects.Dispose();
+            }
             Map.Dispose();
             UIMgr.Instance.HideDialog(UIRegister.DialogPackage);
             UIMgr.Instance.HideDialog(UIRegister.DialogMainCity);

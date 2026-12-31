@@ -10,6 +10,9 @@ try {
     $env:MONO_PATH="${u}\Managed\UnityEngine;${u}\MonoBleedingEdge\lib\mono\4.5\Facades"
     $src=(Get-ChildItem Packages\com.sx.protobuf-net\Runtime,Assets\Scripts\Game\Logic\Business -Recurse -Filter '*.cs').FullName
     $src += 'Assets/Scripts/Game/Logic/Skill/SkillBar.cs', 'Assets/Scripts/Game/Logic/Skill/OfflineSkills.cs', 'Assets/Scripts/Game/Logic/Skill/SkillDamage.cs'
+    $src += 'Assets/Scripts/Game/Logic/Creature/PlayerStats.cs', 'Assets/Scripts/Game/Logic/Skill/OnlineSkills.cs', 'Assets/Scripts/Game/Logic/Skill/SkillSlot.cs', 'Assets/Scripts/Game/Logic/Skill/BuffKind.cs'
+    $src += 'Assets/Scripts/Game/Logic/Creature/MonsterStats.cs', 'Assets/Scripts/Game/Logic/Creature/SkillArea.cs'
+    $src += (Get-ChildItem Assets/Scripts/Game/Logic/Config -Filter '*.cs').FullName
     python -B Tests/Gameplay/SkillCatalog.py "$exe.cs"
     if ($LASTEXITCODE) {throw 'Skill fixture failed'}
     $src += "$exe.cs"

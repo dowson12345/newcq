@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 
 namespace NewCq
@@ -7,7 +6,13 @@ namespace NewCq
     {
         int pendingSlot = -1;
         NetworkPlayer pendingTarget;
-        bool CanControl => !disposed && motion.CanAct && !motion.Swinging && pendingSlot < 0 && !UIMgr.Instance.IsVisible(UIRegister.DialogPackage);
+        bool CanControl
+        {
+            get
+            {
+                return !disposed && Motion.CanAct && !Motion.Swinging && pendingSlot < 0 && !UIMgr.Instance.IsVisible(UIRegister.DialogPackage);
+            }
+        }
 
         internal static readonly (KeyCode key, string label)[] SkillKeys = {
             (KeyCode.Space, "Space"), (KeyCode.Alpha1, "1"), (KeyCode.Alpha2, "2"),
@@ -20,59 +25,186 @@ namespace NewCq
         void Controls(Vector2 axis)
         {
             for (int slot = 0; slot < SkillKeys.Length; slot++)
-                if (Input.GetKeyDown(SkillKeys[slot].key)) Use(slot);
-            if (Input.GetKeyDown(KeyCode.B)) { BagDialog.Open(); return; }
-            if (!CanControl || motion.PreparedSlot != 0) return;
-            if (Input.GetKeyDown(KeyCode.T)) Travel();
+            {
+                if (Input.GetKeyDown(SkillKeys[slot].key))
+                {
+                    Use(slot);
+                }
+            }
+            if (Input.GetKeyDown(KeyCode.B))
+            {
+                BagDialog.Open();
+                return;
+            }
+            if (!CanControl || Motion.PreparedSlot != 0)
+            {
+                return;
+            }
+            if (Input.GetKeyDown(KeyCode.T))
+            {
+                Travel();
+            }
             if (axis.sqrMagnitude < .04f)
-                axis = new Vector2((Input.GetKey(KeyCode.D) ? 1 : 0) - (Input.GetKey(KeyCode.A) ? 1 : 0),
-                                 (Input.GetKey(KeyCode.W) ? 1 : 0) - (Input.GetKey(KeyCode.S) ? 1 : 0));
-            if (axis.sqrMagnitude > .04f) { move.ControlMove(axis); return; }
-            if (!Input.GetMouseButtonDown(0) || UIMgr.Instance.IsTouchOnUI()) return;
-            Vector2 point = map.ScreenToMap(Input.mousePosition);
-            var picked = others?.Pick(point);
-            if (picked != null) { Use(0, picked); return; }
-            if (encounter != null && encounter.Click(point)) return;
-            move.Move(map.Grid.Nearest(Mathf.FloorToInt(point.x / 48), Mathf.FloorToInt(point.y / 32)));
+            {
+                bool right = Input.GetKey(KeyCode.D);
+                bool left = Input.GetKey(KeyCode.A);
+                bool up = Input.GetKey(KeyCode.W);
+                bool down = Input.GetKey(KeyCode.S);
+                axis.x = (right ? 1 : 0) - (left ? 1 : 0);
+                axis.y = (up ? 1 : 0) - (down ? 1 : 0);
+            }
+            if (axis.sqrMagnitude > .04f)
+            {
+                Move.ControlMove(axis);
+                return;
+            }
+            if (!Input.GetMouseButtonDown(0))
+            {
+                return;
+            }
+            if (UIMgr.Instance.IsTouchOnUI())
+            {
+                return;
+            }
+            Vector2 point = Map.ScreenToMap(Input.mousePosition);
+            if (others != null)
+            {
+                NetworkPlayer picked = others.Pick(point);
+                if (picked != null)
+                {
+                    Use(0, picked);
+                    return;
+                }
+            }
+            if (encounter != null && encounter.Click(point))
+            {
+                return;
+            }
+            int x = Mathf.FloorToInt(point.x / 48);
+            int y = Mathf.FloorToInt(point.y / 32);
+            MoveToNearest(x, y);
+        }
+
+        void MoveToNearest(int x, int y)
+        {
+            int cell = Map.Grid.Nearest(x, y);
+            Move.Move(cell);
         }
 
         public void Navigate(int x, int y)
         {
-            if (!CanControl) return;
-            move.Move(map.Grid.Nearest(x, y));
+            if (!CanControl)
+            {
+                return;
+            }
+            MoveToNearest(x, y);
         }
 
         public void Travel()
         {
-            if (!CanControl) return;
-            if (encounter == null) Notify("联机地图暂未开放传送");
-            else encounter.Travel();
+            if (!CanControl)
+            {
+                return;
+            }
+            if (encounter == null)
+            {
+                Notify("联机地图暂未开放传送");
+            }
+            else
+            {
+                encounter.Travel();
+            }
         }
 
-        public void Use(int slot) => Use(slot, others?.Nearest(Position));
+        NetworkPlayer NearestPlayer()
+        {
+            if (others == null)
+            {
+                return null;
+            }
+            return others.Nearest(Position);
+        }
+
+        int TargetLife(NetworkPlayer target)
+        {
+            if (encounter != null)
+            {
+                return encounter.Life;
+            }
+            if (target == null)
+            {
+                return 0;
+            }
+            return target.Hp;
+        }
+
+        public void Use(int slot)
+        {
+            NetworkPlayer target = NearestPlayer();
+            Use(slot, target);
+        }
+
         void Use(int slot, NetworkPlayer target)
         {
-            if (!CanControl) return;
-            string error = skills.Check(slot, SkillTime, mp);
-            if (error != null) { Notify(error); return; }
-            uint id = skills.Id(slot);
-
-            bool self = !skills.NeedsTarget(slot);
-            if (!self && (encounter?.Life ?? target?.Hp ?? 0) <= 0) { Notify("附近没有目标"); return; }
-            // Commit the current step before replacing the route with a chase or cast.
-            if (move.Moving && (online != null || Position != map.Point(move.Cell)))
+            if (!CanControl)
             {
-                move.CancelAutoMove();
-                motion.CancelPreparation();
+                return;
+            }
+            string error = Skills.Check(slot);
+            if (error != null)
+            {
+                Notify(error);
+                return;
+            }
+            uint id = Skills.Id(slot);
+
+            bool self = !Skills.NeedsTarget(slot);
+            if (!self && TargetLife(target) <= 0)
+            {
+                Notify("附近没有目标");
+                return;
+            }
+            // Commit the current step before replacing the route with a chase or cast.
+            if (Move.Moving && (online != null || Position != Map.Point(Move.Cell)))
+            {
+                Move.CancelAutoMove();
+                Motion.CancelPreparation();
                 pendingSlot = slot;
                 pendingTarget = target;
                 return;
             }
-            if (self) move.Stop();
+            if (self)
+            {
+                Move.Stop();
+            }
             if (online != null && self)
-                online.Command(seq => new Gameplay.CastSkillReq { Seq = seq, SkillId = id, TargetId = online.Map.RoleId, X = move.Cell % map.Width, Y = move.Cell / map.Width });
-            else if (online != null) SkillCommand.Send(online, id, target, map.Width);
-            else encounter.Attack(slot);
+            {
+                SendSelfCast(id);
+            }
+            else if (online != null)
+            {
+                SkillCommand.Send(online, id, target, Map.Width);
+            }
+            else
+            {
+                encounter.Attack(slot);
+            }
+        }
+
+        void SendSelfCast(uint id)
+        {
+            Gameplay.CastSkillReq BuildRequest(uint sequence)
+            {
+                Gameplay.CastSkillReq request = new Gameplay.CastSkillReq();
+                request.Seq = sequence;
+                request.SkillId = id;
+                request.TargetId = online.Map.RoleId;
+                request.X = Move.Cell % Map.Width;
+                request.Y = Move.Cell / Map.Width;
+                return request;
+            }
+
+            online.Command<Gameplay.CastSkillReq>(BuildRequest);
         }
     }
 }

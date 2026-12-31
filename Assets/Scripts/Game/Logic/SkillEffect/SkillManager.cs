@@ -60,6 +60,20 @@ namespace NewCq
             return clip;
         }
 
+        static float FlightTime(uint id, float delay)
+        {
+            if (delay > 0)
+            {
+                return delay;
+            }
+            SkillConfig config = SkillConfig.Find(id);
+            if (config == null)
+            {
+                return 0;
+            }
+            return config.delayMs * .001f;
+        }
+
         public void OnSkill(uint id, ActorView caster, ActorView destination = null, float flightTime = 0, int direction = 0)
         {
             if (id < 1001 || id >= 4000 || id % 1000 == 0 || id == 1006) return;
@@ -85,7 +99,7 @@ namespace NewCq
                 Play(Clip(resource, "bomb_Top"), recipient.Position, owner: recipient);
                 return;
             }
-            if (flightTime <= 0) flightTime = (Catalog.Find("magic", id, 1)?.delayMs ?? 0) * .001f;
+            flightTime = FlightTime(id, flightTime);
             if (id == 3003)
             {
                 Play(Clip(id, "start_" + face), source, owner: caster);
@@ -133,7 +147,13 @@ namespace NewCq
                     break;
                 case 2007:
                     Play(Clip(id, "start_Top"), source, speed: 2.1f);
-                    GroundFire((victim ?? caster).Position, delay > 0 ? delay : (Catalog.Find("magic", id, 1)?.delayMs ?? 0) * .001f);
+                    ActorView center = caster;
+                    if (victim != null)
+                    {
+                        center = victim;
+                    }
+                    delay = FlightTime(id, delay);
+                    GroundFire(center.Position, delay);
                     break;
                 case 2010:
                     Play(Clip(id, "start_" + face), source - Vector2.up * 25, speed: 1.85f);

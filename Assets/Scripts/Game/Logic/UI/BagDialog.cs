@@ -112,7 +112,7 @@ namespace NewCq
                 button.gameObject.SetActive(index<gear.Items.Count);
                 if(index>=gear.Items.Count)continue;
                 var item=gear.Items[index];
-                var row=Catalog.Find("item_base",item.TemplateId);
+                EquipmentConfig row = EquipmentConfig.Find(item.TemplateId);
                 bool worn=item.EquipSlot!=0;
                 button.interactable=worn || gear.CanWear(row);
                 string action=worn?"卸下":button.interactable?"穿戴":gear.Level<row.required?row.required+"级可用":"条件不符";

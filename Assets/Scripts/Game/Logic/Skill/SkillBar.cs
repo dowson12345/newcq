@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using NewCq.Gameplay;
 
 namespace NewCq
 {
@@ -8,52 +6,91 @@ namespace NewCq
     internal abstract class SkillBar
     {
         public const int Capacity = 16;
-        protected readonly uint[] ids = new uint[Capacity];
-        protected readonly double[] ready = new double[Capacity];
-        public virtual Catalog.Row Row(int slot) => Catalog.Find("magic", ids[slot], 1);
-        public virtual bool NeedsTarget(int slot) => Row(slot)?.selfOnly != 1 && Row(slot)?.damageType != 3 && !Passive(slot);
+        protected readonly SkillSlot[] slots = new SkillSlot[Capacity];
+        readonly Func<double> clock;
+
+        protected double Now
+        {
+            get
+            {
+                return clock();
+            }
+        }
+
+        protected SkillBar(Func<double> clock)
+        {
+            this.clock = clock;
+        }
+
+        protected SkillBar(Func<double> clock, Func<double> defaultClock)
+        {
+            if (clock == null)
+            {
+                clock = defaultClock;
+            }
+            this.clock = clock;
+        }
+
+        public SkillConfig Row(int slot)
+        {
+            return slots[slot].Row;
+        }
+
+        public virtual bool NeedsTarget(int slot)
+        {
+            SkillConfig row = Row(slot);
+            if (row != null && (row.selfOnly == 1 || row.damageType == 3))
+            {
+                return false;
+            }
+            return !Passive(slot);
+        }
+
         public virtual bool Passive(int slot)
         {
-            var row = Row(slot);
+            SkillConfig row = Row(slot);
             return row != null && row.damageType == 0 && row.monsterRate == 0 && row.maxDamage == 0 &&
                 row.extraDamage == 0 && row.monsterExtra == 0 &&
                 row.mana == 0 && row.cdMs == 0 && row.buffType != (int)BuffKind.Push;
         }
-        public uint Id(int slot) => ids[slot];
-        public double Remaining(int slot, double now) => Math.Max(0, ready[slot] - now);
 
-        public string Check(int slot, double now, int mp)
+        public uint Id(int slot)
         {
-            if ((uint)slot >= ids.Length || (slot != 0 && ids[slot] == 0)) return "尚未学习技能";
-            if (Passive(slot)) return Row(slot).name + "为被动技能";
-            if (Remaining(slot, now) > 0) return "技能冷却中";
-            return mp < Cost(slot) ? "法力不足" : null;
+            return slots[slot].Id;
+        }
+
+        public double Remaining(int slot)
+        {
+            double remaining = slots[slot].ReadyAt - Now;
+            return Math.Max(0, remaining);
+        }
+
+        public string Check(int slot)
+        {
+            if ((uint)slot >= Capacity || (slot != 0 && slots[slot].Id == 0))
+            {
+                return "尚未学习技能";
+            }
+            if (Passive(slot))
+            {
+                SkillConfig row = Row(slot);
+                return row.name + "为被动技能";
+            }
+            if (Remaining(slot) > 0)
+            {
+                return "技能冷却中";
+            }
+            if (!CanAfford(slot))
+            {
+                return "法力不足";
+            }
+            return null;
         }
 
         // Online resource checks belong to the server.
-        protected virtual int Cost(int slot) => 0;
-    }
-
-    internal sealed class OnlineSkills : SkillBar
-    {
-        readonly Catalog.Row[] rows = new Catalog.Row[Capacity];
-        public override Catalog.Row Row(int slot) => rows[slot];
-        public void Bind(IReadOnlyDictionary<uint, SkillState> learned)
+        protected virtual bool CanAfford(int slot)
         {
-            Array.Clear(rows, 0, rows.Length);
-            Array.Clear(ids, 0, ids.Length);
-            Array.Clear(ready, 0, ready.Length);
-            var sorted = new List<uint>(learned.Keys);
-            sorted.Sort();
-            int slot = 1;
-            foreach (uint id in sorted)
-            {
-                if (id % 1000 == 0) continue;
-                rows[slot] = Catalog.Find("magic", id, (int)learned[id].Level) ?? Catalog.Find("magic", id, 1);
-                ids[slot] = id;
-                ready[slot] = learned[id].ReadyMs / 1000d;
-                if (++slot == ids.Length) break;
-            }
+            return true;
         }
     }
 }

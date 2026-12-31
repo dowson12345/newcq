@@ -17,34 +17,48 @@ namespace NewCq
             Critical = critical;
         }
 
-        public static SkillDamage FromServer(Gameplay.Hit hit) =>
-            new SkillDamage(hit.SkillId, hit.Damage, hit.Critical);
+        public static SkillDamage FromServer(Gameplay.Hit hit)
+        {
+            return new SkillDamage(hit.SkillId, hit.Damage, hit.Critical);
+        }
 
-        public static SkillDamage MonsterAttack(Catalog.Row mob, int defense, Catalog.Row shield)
+        public static SkillDamage MonsterAttack(MonsterConfig mob, int defense, SkillConfig shield)
         {
             long amount = Math.Max(0, mob.attack - defense);
-            if (shield?.buffType == (int)BuffKind.Shield) amount = 0;
+            if (shield != null && shield.buffType == (int)BuffKind.Shield)
+            {
+                amount = 0;
+            }
             else if (shield != null)
+            {
                 amount = Math.Max(0L, amount + amount * shield.buffRate / RateUnit - shield.buffValue);
+            }
             return new SkillDamage(0, amount);
         }
 
-        public static SkillDamage Resolve(Catalog.Row row, int attack, int defense)
+        public static SkillDamage Resolve(SkillConfig row, int attack, int defense)
         {
-            long power = (long)attack * row.monsterRate / RateUnit + row.extraDamage + row.monsterExtra +
-                UnityEngine.Random.Range(row.minDamage, row.maxDamage + 1);
-            return new SkillDamage((uint)row.id, Math.Max(0L, power - defense));
+            int roll = UnityEngine.Random.Range(row.minDamage, row.maxDamage + 1);
+            long power = (long)attack * row.monsterRate / RateUnit + row.extraDamage + row.monsterExtra + roll;
+            long amount = Math.Max(0L, power - defense);
+            return new SkillDamage((uint)row.id, amount);
         }
 
-        public static SkillDamage Execute(Catalog.Row row, int life) => new SkillDamage((uint)row.id, life);
+        public static SkillDamage Execute(SkillConfig row, int life)
+        {
+            return new SkillDamage((uint)row.id, life);
+        }
 
-        public static SkillDamage Periodic(Catalog.Row row, int attack)
+        public static SkillDamage Periodic(SkillConfig row, int attack)
         {
             int rate = row.buffRate;
             // 治疗说明按秒给出系数，表内每 500ms 跳一次。
             if (row.buffType == (int)BuffKind.Heal && rate == 0)
+            {
                 rate = (600 + 200 * row.level) * row.buffIntervalMs / 1000;
-            return new SkillDamage((uint)row.id, Math.Max(1L, (long)attack * rate / RateUnit + row.buffValue));
+            }
+            long amount = Math.Max(1L, (long)attack * rate / RateUnit + row.buffValue);
+            return new SkillDamage((uint)row.id, amount);
         }
     }
 }

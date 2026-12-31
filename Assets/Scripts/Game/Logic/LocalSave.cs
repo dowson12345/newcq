@@ -9,8 +9,8 @@ namespace NewCq
     [ProtoContract]
     internal sealed class LocalHero
     {
-        public const int MaxHp = 200;
-        public const int MaxMp = 200;
+        public const int MaxHp = 20000;
+        public const int MaxMp = 20000;
 
         [ProtoMember(1)] public Role Role;
         [ProtoMember(2)] public int X;

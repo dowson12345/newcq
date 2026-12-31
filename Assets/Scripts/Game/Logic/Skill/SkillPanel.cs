@@ -27,7 +27,6 @@ namespace NewCq
         readonly Button switchPage;
         SkillBar bound;
         int page;
-        double time;
 
         internal static string DisplayName(string name)
         {
@@ -71,15 +70,14 @@ namespace NewCq
             switchPage.onClick.AddListener(() => {
                 if (bound == null || !switchPage.interactable) return;
                 page++;
-                Refresh(bound, time);
+                Refresh(bound);
             });
         }
 
-        public void Refresh(SkillBar skills, double now)
+        public void Refresh(SkillBar skills)
         {
             if (bound != skills) page = 0;
             bound = skills;
-            time = now;
             active.Clear();
             for (int i = 1; i < SkillBar.Capacity; i++)
                 if (skills.Id(i) != 0 && !skills.Passive(i)) active.Add(i);
@@ -102,7 +100,7 @@ namespace NewCq
                     socket.icon.sprite = icon;
                     socket.icon.enabled = icon != null;
                 }
-                double left = slot == 0 ? 0 : skills.Remaining(slot, now);
+                double left = slot == 0 ? 0 : skills.Remaining(slot);
                 socket.button.interactable = slot != 0 && left <= 0;
                 socket.mask.enabled = left > 0;
                 if (left > 0)
