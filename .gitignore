@@ -1,6 +1,7 @@
 # Ignore everything except project scripts and this file.
 *
 !/.gitignore
+!/AGENTS.md
 !/Assets/
 !/Assets/Scripts/
 !/Assets/Scripts/**/
